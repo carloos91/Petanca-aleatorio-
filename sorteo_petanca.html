@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sorteo de Petanca</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f4f6f8;color:#17202a}
+.wrap{max-width:850px;margin:auto;padding:24px}.card{background:white;border-radius:18px;padding:22px;margin-bottom:18px;box-shadow:0 5px 20px #00000012}
+h1{margin:0 0 8px;font-size:30px}.sub{color:#667085;margin-bottom:20px}
+label{font-weight:700;display:block;margin:14px 0 7px}textarea,input{width:100%;border:1px solid #d0d5dd;border-radius:10px;padding:12px;font-size:16px}
+textarea{min-height:230px;resize:vertical}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{border:0;border-radius:11px;padding:13px 18px;font-size:16px;font-weight:800;cursor:pointer;margin-top:18px}
+.primary{background:#17202a;color:white;width:100%}.secondary{background:#eef2f6;color:#17202a;margin-right:8px}
+.error{background:#fff0f0;color:#b42318;padding:12px;border-radius:10px;margin-top:14px;display:none}
+.results{display:grid;gap:10px}.team{border:1px solid #e4e7ec;border-radius:12px;padding:14px;background:#fafbfc}
+.team strong{display:block;margin-bottom:5px}.note{font-size:13px;color:#667085;margin-top:10px}
+@media(max-width:600px){.row{grid-template-columns:1fr}.wrap{padding:14px}h1{font-size:25px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>🎯 Sorteo de Petanca</h1>
+    <div class="sub">Crea parejas y tripletas aleatorias a partir de tu lista.</div>
+
+    <label for="names">Nombres (uno por línea)</label>
+    <textarea id="names" placeholder="Carlos
+Diego
+Lucía
+Jordi
+Adri
+Uri"></textarea>
+
+    <div class="row">
+      <div><label for="pairs">Número de parejas</label><input id="pairs" type="number" min="0" value="5"></div>
+      <div><label for="triples">Número de tripletas</label><input id="triples" type="number" min="0" value="1"></div>
+    </div>
+
+    <button class="primary" onclick="draw()">🎲 Hacer sorteo</button>
+    <div id="error" class="error"></div>
+  </div>
+
+  <div class="card" id="output" style="display:none">
+    <h2>Resultado</h2>
+    <div id="results" class="results"></div>
+    
+    <button class="secondary" onclick="draw()">🔄 Repetir sorteo</button>
+    <button class="secondary" onclick="copyResult()">📋 Copiar resultado</button>
+  </div>
+</div>
+
+<script>
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  return a;
+}
+function norm(s){return s.trim().toLocaleLowerCase('es')}
+function draw(){
+  const names=document.getElementById('names').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const pairs=Number(document.getElementById('pairs').value);
+  const triples=Number(document.getElementById('triples').value);
+  const err=document.getElementById('error'); err.style.display='none';
+
+  const unique=[]; const seen=new Set();
+  for(const n of names){const k=norm(n); if(!seen.has(k)){seen.add(k);unique.push(n)}}
+  if(unique.length!==names.length){err.textContent='Hay nombres repetidos. Usa cada participante una sola vez.';err.style.display='block';return}
+  if(!Number.isInteger(pairs)||!Number.isInteger(triples)||pairs<0||triples<0){
+    err.textContent='Indica un número válido de parejas y tripletas.';err.style.display='block';return
+  }
+  if(pairs+triples===0){err.textContent='Necesitas al menos una pareja o una tripleta.';err.style.display='block';return}
+
+  const hasC=unique.some(n=>norm(n)==='carlos');
+  const hasD=unique.some(n=>norm(n)==='diego');
+  const needed=2*pairs+3*triples;
+  if(needed!==unique.length){
+    err.textContent=`No cuadra el número de jugadores: ${pairs} parejas + ${triples} tripletas necesitan ${needed} personas, pero hay ${unique.length}.`;
+    err.style.display='block';return
+  }
+  if((hasC&&!hasD)||(hasD&&!hasC)){
+    err.textContent='Si aparece Carlos, también debe aparecer Diego (y viceversa) para poder aplicar la regla de que vayan juntos.';
+    err.style.display='block';return
+  }
+  if(pairs===0 && hasC && hasD){
+    err.textContent='Carlos y Diego deben formar una pareja, así que necesitas al menos una pareja.';
+    err.style.display='block';return
+  }
+
+  // Tratamos Carlos+Diego como un bloque indivisible.
+  let pool=shuffle(unique.slice());
+  let block=null;
+  if(hasC&&hasD){
+    const c=pool.find(n=>norm(n)==='carlos'), d=pool.find(n=>norm(n)==='diego');
+    pool=pool.filter(n=>norm(n)!=='carlos'&&norm(n)!=='diego');
+    block=[c,d];
+  }
+
+  // Para respetar exactamente el número solicitado, reservamos el bloque como pareja.
+  const teams=[];
+  if(block){teams.push(block); pairs--;}
+
+  // Rellenamos primero las tripletas y luego las parejas, barajando para mantener aleatoriedad.
+  pool=shuffle(pool);
+  for(let i=0;i<triples;i++) teams.push(pool.splice(0,3));
+  for(let i=0;i<pairs;i++) teams.push(pool.splice(0,2));
+  shuffle(teams);
+
+  const res=document.getElementById('results');res.innerHTML='';
+  teams.forEach((t,i)=>{
+    const div=document.createElement('div');div.className='team';
+    div.innerHTML=`<strong>${t.length===3?'Tripleta':'Pareja'} ${i+1}</strong>${t.join(' · ')}`;
+    res.appendChild(div);
+  });
+  document.getElementById('output').style.display='block';
+}
+function copyResult(){
+  const text=[...document.querySelectorAll('.team')].map(x=>x.innerText).join('\n');
+  navigator.clipboard?.writeText(text).then(()=>alert('Resultado copiado.'));
+}
+</script>
+</body>
+</html>
